@@ -1,52 +1,39 @@
 "use client"
 
 import posthog from "posthog-js"
-import { PostHogProvider as PHProvider, usePostHog } from "posthog-js/react"
-import { Suspense, useEffect } from "react"
-import { usePathname, useSearchParams } from "next/navigation"
+import { useEffect, useRef } from "react"
+import { usePathname } from "next/navigation"
 
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY!, {
-      api_host: "/ingest",
-      ui_host: "https://us.posthog.com",
-      capture_pageview: false, // We capture pageviews manually
-      capture_pageleave: true, // Enable pageleave capture
-      debug: process.env.NODE_ENV === "development",
-    })
-  }, [])
-
-  return (
-    <PHProvider client={posthog}>
-      <SuspendedPostHogPageView />
-      {children}
-    </PHProvider>
-  )
-}
-
-function PostHogPageView() {
   const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const posthog = usePostHog()
+  const lastPage = useRef<string | null>(null)
 
   useEffect(() => {
-    if (pathname && posthog) {
-      let url = window.origin + pathname
-      const search = searchParams.toString()
-      if (search) {
-        url += "?" + search
-      }
-      posthog.capture("$pageview", { "$current_url": url })
+    const key = process.env.NEXT_PUBLIC_POSTHOG_KEY
+    if (!key || !pathname || lastPage.current === pathname) return
+    if (!lastPage.current) {
+      posthog.init(key, {
+        api_host: "/ingest",
+        ui_host: "https://us.posthog.com",
+        capture_pageview: false,
+        capture_pageleave: false,
+        autocapture: false,
+        disable_session_recording: true,
+        person_profiles: "never",
+        before_send: (event) => {
+          if (event?.properties) {
+            for (const field of ["$current_url", "$referrer", "$initial_referrer"]) {
+              const url = event.properties[field]
+              if (typeof url === "string") event.properties[field] = url.split(/[?#]/)[0]
+            }
+          }
+          return event
+        },
+      })
     }
-  }, [pathname, searchParams, posthog])
+    lastPage.current = pathname
+    posthog.capture("$pageview", { $current_url: window.location.origin + pathname })
+  }, [pathname])
 
-  return null
-}
-
-function SuspendedPostHogPageView() {
-  return (
-    <Suspense fallback={null}>
-      <PostHogPageView />
-    </Suspense>
-  )
+  return <>{children}</>
 }

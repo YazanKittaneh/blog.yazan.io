@@ -6,6 +6,7 @@ const nextConfig = {
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   // Rewrites for PostHog ingestion and assets
   async rewrites() {
+    if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return []
     return [
       {
         source: '/ingest/static/:path*',
@@ -22,7 +23,7 @@ const nextConfig = {
     ]
   },
   // This is required to support PostHog trailing slash API requests
-  skipTrailingSlashRedirect: true,
+  skipTrailingSlashRedirect: Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY),
   // Optionally, add any other Next.js config below
 }
  
